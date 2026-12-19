@@ -937,17 +937,19 @@ MANDATORY CONTEXT INTEGRATION (MUST CONSIDER ALL 3 SOURCES TOGETHER):
 
     const contentParts: any[] = [];
 
+    let hasExtractedRagText = false;
     if (effectiveRagDocs.length > 0) {
       const ragCombined = effectiveRagDocs
         .map((d, i) => `[Prepared Q&A Document ${i + 1}: ${d.title}]\n${d.extractedText}`)
         .filter((s) => s.trim().length > 0)
         .join('\n\n');
       if (ragCombined) {
+        hasExtractedRagText = true;
         contentParts.push({ text: `=== 1. UPLOADED PREPARED Q&A (RAG) DOCUMENTS ===\n${ragCombined}` });
       }
     }
 
-    if (preparedDocsBase64.length > 0) {
+    if (!hasExtractedRagText && preparedDocsBase64.length > 0) {
       for (const pdfDoc of preparedDocsBase64) {
         if (pdfDoc?.data) {
           contentParts.push({

@@ -39,7 +39,7 @@ import {
   Terminal,
 } from 'lucide-react';
 
-const APP_ACCESS_CODE = '2507';
+const APP_ACCESS_CODE = '0507';
 
 export type AnswerResponseType = 'auto' | 'direct' | 'hint' | 'star' | 'code';
 export type ResolvedAnswerType = 'direct' | 'hint' | 'star' | 'code';
@@ -233,7 +233,7 @@ function isSupportedDocFile(file: File): boolean {
 }
 
 export default function App() {
-  // Simple Passcode Authentication (Code: 2507) on entering the app
+  // Simple Passcode Authentication (Code: 0507) on entering the app
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     try {
       return sessionStorage.getItem('tackelo_auth_verified') === 'true';
@@ -309,7 +309,7 @@ export default function App() {
 
   // Floating HUD Overlay & Separate Always-On-Top Window State
   const [isFloatingMode, setIsFloatingMode] = useState(false);
-  const [opacity, setOpacity] = useState(0.78);
+  const [opacity, setOpacity] = useState(0.15);
   const [hudFontSize, setHudFontSize] = useState<'sm' | 'base' | 'lg'>('base');
   const [isHudMinimized, setIsHudMinimized] = useState(false);
   const [hudPosition, setHudPosition] = useState<{ x: number; y: number }>({ x: 24, y: 72 });
@@ -864,12 +864,14 @@ export default function App() {
           autoFallback: curFallback,
           resumeText: curResume?.extractedText,
           resumeBase64:
-            curResume?.mimeType === 'application/pdf' || curResume?.name.toLowerCase().endsWith('.pdf')
+            !curResume?.extractedText &&
+            (curResume?.mimeType === 'application/pdf' || curResume?.name.toLowerCase().endsWith('.pdf'))
               ? curResume?.base64
               : undefined,
           jdText: curJd?.extractedText,
           jdBase64:
-            curJd?.mimeType === 'application/pdf' || curJd?.name.toLowerCase().endsWith('.pdf')
+            !curJd?.extractedText &&
+            (curJd?.mimeType === 'application/pdf' || curJd?.name.toLowerCase().endsWith('.pdf'))
               ? curJd?.base64
               : undefined,
           preparedDocs: curRag.map((d) => ({
@@ -880,7 +882,8 @@ export default function App() {
           preparedDocsBase64: curRag
             .filter(
               (d) =>
-                d.mimeType === 'application/pdf' || d.fileName.toLowerCase().endsWith('.pdf')
+                !d.extractedText &&
+                (d.mimeType === 'application/pdf' || d.fileName.toLowerCase().endsWith('.pdf'))
             )
             .map((d) => ({
               title: d.title,
@@ -1129,12 +1132,10 @@ export default function App() {
 
         const audioTracks = fullDisplayStream.getAudioTracks();
         if (audioTracks.length === 0) {
-          // Stop display tracks immediately and do NOT fall back to laptop microphone
           fullDisplayStream.getTracks().forEach((t) => t.stop());
           setIsListening(false);
-          setActiveTab('copilot');
           setAudioStatusMsg(
-            'No incoming audio track shared! Click "Start Capturing Interviewer Audio" again and make sure to check "Also share tab/system audio" in the popup (Laptop mic is disabled so your own voice is never picked up).'
+            'No incoming audio track was shared! Please check "Also share tab/system audio" in the browser prompt so the app can hear the interviewer.'
           );
           return;
         }
@@ -1268,7 +1269,7 @@ export default function App() {
           }
         };
 
-        rec.start(200);
+        rec.start(150);
       } catch {}
     };
 
@@ -1276,7 +1277,7 @@ export default function App() {
 
     // Calibrated human voice threshold on bandpass-filtered audio (ignores background hum/static)
     const FLOAT_SPEECH_THRESHOLD = 0.018;
-    const SILENCE_HANGOVER_MS = 1200; // 1.2s pause after speech triggers transcription
+    const SILENCE_HANGOVER_MS = 750; // 0.75s pause after speech triggers transcription immediately
     const MAX_SPEECH_SEGMENT_MS = 18000; // Auto-transcribe long speech every 18s
     const IDLE_RESET_MS = 3500; // Recycle silent buffer every 3.5s so dead silence is never accumulated
 
@@ -1719,6 +1720,10 @@ export default function App() {
       : 'text-[15px] leading-relaxed';
 
     const activeMode: ResolvedAnswerType = item.responseType || 'direct';
+    const cardAlpha = isCompact ? Math.max(0.04, opacity * 0.45) : 0.82;
+    const textShadowStyle = isCompact
+      ? { textShadow: '0 1px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.85)' }
+      : undefined;
 
     // When mode is CODE: Render ONLY the Python code section (no additional text or walkthroughs)
     if (activeMode === 'code') {
@@ -1744,14 +1749,24 @@ export default function App() {
       const codeLines = singleColumnPython ? singleColumnPython.split('\n') : [];
 
       return (
-        <div className="w-full max-w-full flex flex-col rounded-xl overflow-hidden border border-cyan-500/40 bg-slate-950 shadow-xl text-left">
-          <div className="flex items-center justify-between px-3.5 py-2 bg-slate-900/95 border-b border-slate-800">
+        <div
+          className="w-full max-w-full flex flex-col rounded-xl overflow-hidden border border-cyan-500/40 shadow-xl text-left"
+          style={{
+            backgroundColor: `rgba(2, 6, 23, ${isCompact ? Math.max(0.08, opacity * 0.55) : 0.95})`,
+          }}
+        >
+          <div
+            className="flex items-center justify-between px-3.5 py-2 border-b border-slate-800/70"
+            style={{
+              backgroundColor: `rgba(15, 23, 42, ${isCompact ? Math.max(0.12, opacity * 0.65) : 0.95})`,
+            }}
+          >
             <div className="flex items-center gap-2">
               <Terminal className="w-3.5 h-3.5 text-cyan-400" />
               <span className="text-xs font-mono font-bold text-cyan-300">
                 Python 3 Code
               </span>
-              <span className="text-[10px] font-mono text-slate-400">
+              <span className="text-[10px] font-mono text-slate-300">
                 ({codeLines.length} lines)
               </span>
             </div>
@@ -1760,7 +1775,7 @@ export default function App() {
                 type="button"
                 onClick={() => runPythonProgram(item.id, singleColumnPython)}
                 disabled={item.isRunningPython || !singleColumnPython.trim()}
-                className="flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-md text-[11px] font-semibold transition-colors"
+                className="flex items-center gap-1 px-2.5 py-1 bg-emerald-600/90 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-md text-[11px] font-semibold transition-colors"
                 title="Execute Python 3 program and view console output"
               >
                 <Play className="w-3 h-3 fill-current" />
@@ -1769,7 +1784,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => copyToClipboard(singleColumnPython, codeCopyId)}
-                className="flex items-center gap-1 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-md text-[11px] font-medium border border-slate-700"
+                className="flex items-center gap-1 px-2.5 py-1 bg-slate-800/80 hover:bg-slate-700 text-slate-100 rounded-md text-[11px] font-medium border border-slate-700"
               >
                 {copiedId === codeCopyId ? (
                   <Check className="w-3 h-3 text-emerald-400" />
@@ -1781,7 +1796,13 @@ export default function App() {
             </div>
           </div>
 
-          <div className="w-full overflow-x-auto bg-slate-950/95 p-4 text-left">
+          <div
+            className="w-full overflow-x-auto p-4 text-left"
+            style={{
+              backgroundColor: `rgba(2, 6, 23, ${isCompact ? Math.max(0.06, opacity * 0.45) : 0.95})`,
+              ...textShadowStyle,
+            }}
+          >
             <div className="flex flex-col items-start w-full font-mono text-xs md:text-[13px] leading-relaxed text-emerald-100">
               {codeLines.map((lineText, lineIdx) => (
                 <div
@@ -1795,8 +1816,14 @@ export default function App() {
           </div>
 
           {item.pythonOutput && (
-            <div className="w-full border-t border-slate-800 bg-slate-900/90 px-4 py-2.5 font-mono text-xs text-left flex flex-col gap-1">
-              <div className="flex items-center justify-between text-[10px] text-slate-400">
+            <div
+              className="w-full border-t border-slate-800/70 px-4 py-2.5 font-mono text-xs text-left flex flex-col gap-1"
+              style={{
+                backgroundColor: `rgba(15, 23, 42, ${isCompact ? Math.max(0.14, opacity * 0.65) : 0.9})`,
+                ...textShadowStyle,
+              }}
+            >
+              <div className="flex items-center justify-between text-[10px] text-slate-300">
                 <span className="font-semibold text-emerald-400">
                   PYTHON 3 CONSOLE OUTPUT (STDOUT):
                 </span>
@@ -1809,7 +1836,7 @@ export default function App() {
                       )
                     )
                   }
-                  className="text-slate-400 hover:text-white"
+                  className="text-slate-300 hover:text-white"
                 >
                   Clear
                 </button>
@@ -1824,7 +1851,7 @@ export default function App() {
     }
 
     return (
-      <div className="flex flex-col gap-3 w-full">
+      <div className="flex flex-col gap-3 w-full" style={textShadowStyle}>
         {segments.map((seg, sIdx) => {
           if (seg.type === 'code') {
             const codeCopyId = `${item.id}-code-${sIdx}`;
@@ -1833,15 +1860,23 @@ export default function App() {
             return (
               <div
                 key={sIdx}
-                className="w-full max-w-full flex flex-col rounded-xl overflow-hidden border border-cyan-500/40 bg-slate-950 shadow-xl text-left"
+                className="w-full max-w-full flex flex-col rounded-xl overflow-hidden border border-cyan-500/40 shadow-xl text-left"
+                style={{
+                  backgroundColor: `rgba(2, 6, 23, ${isCompact ? Math.max(0.08, opacity * 0.55) : 0.95})`,
+                }}
               >
-                <div className="flex items-center justify-between px-3.5 py-2 bg-slate-900/95 border-b border-slate-800">
+                <div
+                  className="flex items-center justify-between px-3.5 py-2 border-b border-slate-800/70"
+                  style={{
+                    backgroundColor: `rgba(15, 23, 42, ${isCompact ? Math.max(0.12, opacity * 0.65) : 0.95})`,
+                  }}
+                >
                   <div className="flex items-center gap-2">
                     <Terminal className="w-3.5 h-3.5 text-cyan-400" />
                     <span className="text-xs font-mono font-bold text-cyan-300">
                       Python 3 Code
                     </span>
-                    <span className="text-[10px] font-mono text-slate-400">
+                    <span className="text-[10px] font-mono text-slate-300">
                       ({codeLines.length} lines)
                     </span>
                   </div>
@@ -1850,7 +1885,7 @@ export default function App() {
                       type="button"
                       onClick={() => runPythonProgram(item.id, singleColumnPython)}
                       disabled={item.isRunningPython || !singleColumnPython.trim()}
-                      className="flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-md text-[11px] font-semibold transition-colors"
+                      className="flex items-center gap-1 px-2.5 py-1 bg-emerald-600/90 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-md text-[11px] font-semibold transition-colors"
                     >
                       <Play className="w-3 h-3 fill-current" />
                       <span>{item.isRunningPython ? 'Running...' : 'Run Python'}</span>
@@ -1858,7 +1893,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => copyToClipboard(singleColumnPython, codeCopyId)}
-                      className="flex items-center gap-1 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-md text-[11px] font-medium border border-slate-700"
+                      className="flex items-center gap-1 px-2.5 py-1 bg-slate-800/80 hover:bg-slate-700 text-slate-100 rounded-md text-[11px] font-medium border border-slate-700"
                     >
                       {copiedId === codeCopyId ? (
                         <Check className="w-3 h-3 text-emerald-400" />
@@ -1870,7 +1905,12 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="w-full overflow-x-auto bg-slate-950/95 p-4 text-left">
+                <div
+                  className="w-full overflow-x-auto p-4 text-left"
+                  style={{
+                    backgroundColor: `rgba(2, 6, 23, ${isCompact ? Math.max(0.06, opacity * 0.45) : 0.95})`,
+                  }}
+                >
                   <div className="flex flex-col items-start w-full font-mono text-xs md:text-[13px] leading-relaxed text-emerald-100">
                     {codeLines.map((lineText, lineIdx) => (
                       <div
@@ -1910,10 +1950,11 @@ export default function App() {
                   return (
                     <div
                       key={lIdx}
-                      className="px-3.5 py-2.5 rounded-xl bg-slate-900/75 border border-amber-500/25 flex items-start gap-2.5 text-left"
+                      className="px-3.5 py-2.5 rounded-xl border border-amber-500/30 flex items-start gap-2.5 text-left"
+                      style={{ backgroundColor: `rgba(15, 23, 42, ${cardAlpha})` }}
                     >
                       <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0 mt-2" />
-                      <div className={`${baseTextClass} text-slate-100`}>
+                      <div className={`${baseTextClass} text-white font-medium`}>
                         {renderInlineGlanceableText(cleanHint)}
                       </div>
                     </div>
@@ -1934,14 +1975,15 @@ export default function App() {
                   return (
                     <div
                       key={lIdx}
-                      className="p-3.5 rounded-xl bg-slate-900/80 border-l-4 border-indigo-500 border-y border-r border-slate-800/90 text-left shadow-sm"
+                      className="p-3.5 rounded-xl border-l-4 border-indigo-400 border-y border-r border-slate-700/50 text-left"
+                      style={{ backgroundColor: `rgba(15, 23, 42, ${cardAlpha})` }}
                     >
                       <div
                         className={`${
                           isCompact
                             ? baseTextClass
                             : 'text-[15.5px] md:text-base leading-relaxed'
-                        } text-slate-50 font-normal tracking-wide select-text`}
+                        } text-white font-medium tracking-wide select-text`}
                       >
                         {renderInlineGlanceableText(directClean || line)}
                       </div>
@@ -1955,15 +1997,16 @@ export default function App() {
                   const letter = starMatch[1].toUpperCase();
                   const body = starMatch[2];
                   const starColors: Record<string, string> = {
-                    S: 'bg-indigo-600/30 text-indigo-200 border-indigo-500/50',
-                    T: 'bg-amber-600/30 text-amber-200 border-amber-500/50',
-                    A: 'bg-emerald-600/30 text-emerald-200 border-emerald-500/50',
-                    R: 'bg-cyan-600/30 text-cyan-200 border-cyan-500/50',
+                    S: 'bg-indigo-600/40 text-indigo-200 border-indigo-400/60',
+                    T: 'bg-amber-600/40 text-amber-200 border-amber-400/60',
+                    A: 'bg-emerald-600/40 text-emerald-200 border-emerald-400/60',
+                    R: 'bg-cyan-600/40 text-cyan-200 border-cyan-400/60',
                   };
                   return (
                     <div
                       key={lIdx}
-                      className="p-2.5 rounded-xl bg-slate-900/85 border border-slate-800 flex items-start gap-2.5"
+                      className="p-2.5 rounded-xl border border-slate-700/60 flex items-start gap-2.5"
+                      style={{ backgroundColor: `rgba(15, 23, 42, ${cardAlpha})` }}
                     >
                       <span
                         className={`px-2 py-0.5 rounded-md text-xs font-mono font-bold border shrink-0 mt-0.5 ${
@@ -1972,7 +2015,7 @@ export default function App() {
                       >
                         {letter}
                       </span>
-                      <div className={`${baseTextClass} text-slate-100`}>
+                      <div className={`${baseTextClass} text-white font-medium`}>
                         {renderInlineGlanceableText(body)}
                       </div>
                     </div>
@@ -1985,10 +2028,11 @@ export default function App() {
                   return (
                     <div
                       key={lIdx}
-                      className="px-3 py-2 rounded-xl bg-slate-900/65 border border-slate-800/90 flex items-start gap-2.5"
+                      className="px-3 py-2 rounded-xl border border-slate-700/50 flex items-start gap-2.5"
+                      style={{ backgroundColor: `rgba(15, 23, 42, ${cardAlpha})` }}
                     >
                       <span className="w-2 h-2 rounded-full bg-indigo-400 shrink-0 mt-2" />
-                      <div className={`${baseTextClass} text-slate-100`}>
+                      <div className={`${baseTextClass} text-white font-medium`}>
                         {renderInlineGlanceableText(cleanBullet)}
                       </div>
                     </div>
@@ -1999,7 +2043,8 @@ export default function App() {
                 return (
                   <div
                     key={lIdx}
-                    className={`p-3 rounded-xl bg-slate-900/70 border border-slate-800/80 ${baseTextClass} text-slate-100`}
+                    className={`p-3 rounded-xl border border-slate-700/50 ${baseTextClass} text-white font-medium`}
+                    style={{ backgroundColor: `rgba(15, 23, 42, ${cardAlpha})` }}
                   >
                     {renderInlineGlanceableText(line)}
                   </div>
@@ -2041,77 +2086,71 @@ export default function App() {
     const W = canvas.width;
     const H = canvas.height;
 
-    // Translucent dark HUD background
-    ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = `rgba(2, 6, 23, ${Math.max(0.4, opacity)})`;
+    ctx.fillStyle = '#020617';
     ctx.fillRect(0, 0, W, H);
 
     // Top HUD Header Bar
-    ctx.fillStyle = 'rgba(30, 27, 75, 0.95)';
-    ctx.fillRect(0, 0, W, 50);
-    ctx.strokeStyle = 'rgba(99, 102, 241, 0.5)';
+    ctx.fillStyle = '#1e1b4b';
+    ctx.fillRect(0, 0, W, 46);
+    ctx.strokeStyle = '#4f46e5';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0, 50);
-    ctx.lineTo(W, 50);
+    ctx.moveTo(0, 46);
+    ctx.lineTo(W, 46);
     ctx.stroke();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 18px system-ui, -apple-system, sans-serif';
-    ctx.fillText('Tackelo AI · Always-On-Top HUD', 18, 31);
+    ctx.font = 'bold 16px system-ui, -apple-system, sans-serif';
+    ctx.fillText('Tackelo AI — Always-On-Top Floating HUD', 18, 29);
 
     // Audio Status Pill on right of header
-    ctx.fillStyle = isListening
-      ? isSpeakingDetected
-        ? '#34d399'
-        : '#818cf8'
-      : '#94a3b8';
-    ctx.font = '600 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillStyle = isListening ? (isSpeakingDetected ? '#10b981' : '#818cf8') : '#64748b';
+    ctx.font = '600 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     const statusLabel = isListening
       ? isSpeakingDetected
         ? '● INTERVIEWER SPEAKING...'
         : '● LISTENING (INCOMING AUDIO)'
       : '○ READY';
-    ctx.fillText(statusLabel, W - ctx.measureText(statusLabel).width - 18, 31);
+    ctx.fillText(statusLabel, W - ctx.measureText(statusLabel).width - 18, 29);
 
     const latest = transcriptLog[0];
     if (!latest) {
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = '600 20px system-ui, -apple-system, sans-serif';
-      ctx.fillText('Always-On-Top HUD Active & Ready', 26, 120);
-      ctx.font = '400 16px system-ui, -apple-system, sans-serif';
       ctx.fillStyle = '#94a3b8';
+      ctx.font = '18px system-ui, -apple-system, sans-serif';
       ctx.fillText(
-        'Auto-Detects: DIRECT · HINT · STAR · CODE (Python 3)',
-        26,
-        158
+        'Always-On-Top HUD Active · Waiting for interviewer question...',
+        28,
+        110
       );
+      ctx.fillStyle = '#64748b';
+      ctx.font = '15px system-ui, -apple-system, sans-serif';
       ctx.fillText(
-        'Keep this window on top while interacting with Zoom, Teams, Meet, or your IDE.',
-        26,
-        188
+        'Auto-Detects: DIRECT · HINT · STAR · CODE (Python 3 Single-Column)',
+        28,
+        144
       );
       return;
     }
 
     // Draw Question Box + Detected Type Badge
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-    ctx.fillRect(16, 60, W - 32, 54);
-    ctx.strokeStyle = 'rgba(99, 102, 241, 0.45)';
-    ctx.strokeRect(16, 60, W - 32, 54);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(16, 56, W - 32, 46);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(16, 56, W - 32, 46);
 
     const badgeText = `[${latest.autoDetected ? 'AUTO → ' : ''}${(
       latest.responseType || 'direct'
     ).toUpperCase()}] `;
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = 'bold 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.fillText(badgeText, 28, 93);
+    ctx.fillStyle = '#f59e0b';
+    ctx.font = 'bold 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText(badgeText, 26, 84);
     const badgeWidth = ctx.measureText(badgeText).width;
 
     ctx.fillStyle = '#a5b4fc';
-    ctx.font = 'bold 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.font = '600 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     const qPrefix = `Q: "${latest.question}"`;
-    const maxQWidth = W - 60 - badgeWidth;
+    const maxQWidth = W - 56 - badgeWidth;
     let qLine = qPrefix;
     if (ctx.measureText(qLine).width > maxQWidth) {
       while (qLine.length > 10 && ctx.measureText(qLine + '..."').width > maxQWidth) {
@@ -2119,7 +2158,7 @@ export default function App() {
       }
       qLine += '..."';
     }
-    ctx.fillText(qLine, 28 + badgeWidth, 93);
+    ctx.fillText(qLine, 26 + badgeWidth, 84);
 
     // Build structured render rows preserving single-column Python code indentation
     const rawAnswer =
@@ -2169,7 +2208,6 @@ export default function App() {
     for (const part of parts) {
       if (part.type === 'code' || isCodeOnlyMode) {
         if (isCodeOnlyMode && part.type === 'text' && parts.some((p) => p.type === 'code')) {
-          // Skip any non-code text in Code mode when code block exists
           continue;
         }
         const codeLines = formatPythonSingleColumn(part.content).split('\n');
@@ -2177,7 +2215,7 @@ export default function App() {
           rows.push({ text: cLine, kind: 'code' });
         }
       } else {
-        ctx.font = `600 ${fontPx}px system-ui, -apple-system, sans-serif`;
+        ctx.font = `500 ${fontPx}px system-ui, -apple-system, sans-serif`;
         const rawLines = part.content
           .split('\n')
           .map((l) => l.trim())
@@ -2209,18 +2247,18 @@ export default function App() {
     }
 
     const lineHeight = Math.round(fontPx * 1.42);
-    const availableHeight = H - 145;
+    const availableHeight = H - 140;
     const maxVisibleRows = Math.max(1, Math.floor(availableHeight / lineHeight));
     const maxStartIdx = Math.max(0, rows.length - maxVisibleRows);
     const clampedStart = Math.min(Math.max(0, hudScrollLine), maxStartIdx);
     const visibleRows = rows.slice(clampedStart, clampedStart + maxVisibleRows);
 
-    let y = 144;
+    let y = 134;
     for (const row of visibleRows) {
       if (row.kind === 'code') {
-        ctx.fillStyle = 'rgba(8, 47, 73, 0.45)';
+        ctx.fillStyle = '#082f49';
         ctx.fillRect(20, y - lineHeight + 6, W - 40, lineHeight);
-        ctx.font = `500 ${codeFontPx}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+        ctx.font = `${codeFontPx}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
         ctx.fillStyle = row.text.trim().startsWith('#') ? '#94a3b8' : '#a7f3d0';
         ctx.fillText(row.text, 28, y);
       } else if (row.kind === 'code-header') {
@@ -2228,7 +2266,7 @@ export default function App() {
         ctx.fillStyle = '#38bdf8';
         ctx.fillText(row.text, 24, y);
       } else {
-        ctx.font = `600 ${fontPx}px system-ui, -apple-system, sans-serif`;
+        ctx.font = `500 ${fontPx}px system-ui, -apple-system, sans-serif`;
         ctx.fillStyle =
           row.kind === 'hook'
             ? '#fde68a'
@@ -2242,17 +2280,20 @@ export default function App() {
 
     // Bottom Scroll Footer if content exceeds 1 screen
     if (rows.length > maxVisibleRows) {
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+      ctx.fillStyle = '#0f172a';
       ctx.fillRect(0, H - 28, W, 28);
       ctx.fillStyle = '#94a3b8';
-      ctx.font = '600 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      const footerText = `Showing lines ${clampedStart + 1}–${Math.min(
-        rows.length,
-        clampedStart + maxVisibleRows
-      )} of ${rows.length} · Use ⏮ / ⏭ or Scroll Up/Down controls`;
-      ctx.fillText(footerText, 24, H - 9);
+      ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillText(
+        `Showing lines ${clampedStart + 1}–${Math.min(
+          rows.length,
+          clampedStart + maxVisibleRows
+        )} of ${rows.length} · Use ⏮ / ⏭ buttons on PiP or ArrowUp/ArrowDown to scroll`,
+        24,
+        H - 9
+      );
     }
-  }, [transcriptLog, isListening, isSpeakingDetected, opacity, hudFontSize, hudScrollLine]);
+  }, [transcriptLog, isListening, isSpeakingDetected, hudFontSize, hudScrollLine]);
 
   // Keep offscreen HUD canvas + video stream continuously warm so OS Picture-in-Picture opens on the very first click
   useEffect(() => {
@@ -2276,15 +2317,27 @@ export default function App() {
       }
     } catch {}
 
+    const onEnterPip = () => {
+      setIsVideoPipActive(true);
+      setIsFloatingMode(false);
+    };
+    const onLeavePip = () => {
+      setIsVideoPipActive(false);
+    };
+    video.addEventListener('enterpictureinpicture', onEnterPip);
+    video.addEventListener('leavepictureinpicture', onLeavePip);
+
     const keepWarmTimer = window.setInterval(() => {
       drawHudCanvasFrame();
       if (video.paused && video.srcObject) {
         video.play().catch(() => {});
       }
-    }, 350);
+    }, 90);
 
     return () => {
       window.clearInterval(keepWarmTimer);
+      video.removeEventListener('enterpictureinpicture', onEnterPip);
+      video.removeEventListener('leavepictureinpicture', onLeavePip);
     };
   }, [drawHudCanvasFrame]);
 
@@ -2501,12 +2554,17 @@ export default function App() {
         ? 'text-xs leading-relaxed'
         : 'text-sm leading-relaxed';
 
+    const headerBgAlpha = Math.max(0.08, opacity * 0.65);
+    const barBgAlpha = Math.max(0.05, opacity * 0.5);
+    const cardBgAlpha = Math.max(0.04, opacity * 0.45);
+    const transparencyPercent = Math.round((1 - opacity) * 100);
+
     return (
       <div
-        className="flex flex-col h-full text-slate-100 font-sans select-text"
+        className="flex flex-col h-full text-white font-sans select-text"
         style={{
           backgroundColor: `rgba(2, 6, 23, ${opacity})`,
-          backdropFilter: 'blur(16px)',
+          textShadow: '0 1px 4px rgba(0, 0, 0, 0.95)',
         }}
       >
         {/* Top Draggable / Control Header */}
@@ -2521,7 +2579,8 @@ export default function App() {
               origY: hudPosition.y,
             };
           }}
-          className={`flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-indigo-500/30 bg-slate-900/75 ${
+          style={{ backgroundColor: `rgba(15, 23, 42, ${headerBgAlpha})` }}
+          className={`flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-indigo-500/30 ${
             !isInsideSeparateWindow ? 'cursor-move' : ''
           }`}
         >
@@ -2534,8 +2593,8 @@ export default function App() {
             <span
               className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
                 isListening
-                  ? 'bg-emerald-950/70 text-emerald-300 border-emerald-500/40'
-                  : 'bg-slate-800 text-slate-400 border-slate-700'
+                  ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                  : 'bg-slate-900/50 text-slate-300 border-slate-700/70'
               }`}
             >
               {isListening
@@ -2551,18 +2610,18 @@ export default function App() {
               <button
                 type="button"
                 onClick={openSeparateAlwaysOnTopHud}
-                className="flex items-center gap-1 px-2 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-[11px] font-semibold shadow"
-                title="Pop out into a separate Always-On-Top OS window so you can interact with other screens"
+                className="flex items-center gap-1 px-2 py-1 bg-indigo-600/85 hover:bg-indigo-500 text-white rounded text-[11px] font-semibold shadow"
+                title="Pop out into a separate Always-On-Top OS window (Note: OS PiP windows do not support see-through transparency)"
               >
                 <ExternalLink className="w-3 h-3" />
-                <span>Always-On-Top Window</span>
+                <span>OS PiP</span>
               </button>
             )}
             {!isInsideSeparateWindow && (
               <button
                 type="button"
                 onClick={() => setIsHudMinimized(!isHudMinimized)}
-                className="p-1 text-slate-400 hover:text-white rounded hover:bg-slate-800"
+                className="p-1 text-slate-300 hover:text-white rounded hover:bg-slate-800/60"
                 title={isHudMinimized ? 'Expand HUD' : 'Minimize HUD'}
               >
                 {isHudMinimized ? (
@@ -2575,7 +2634,7 @@ export default function App() {
             <button
               type="button"
               onClick={closeFloatingHud}
-              className="px-2 py-1 bg-slate-800 hover:bg-rose-600 text-slate-200 hover:text-white rounded text-[11px] font-medium transition-colors"
+              className="px-2 py-1 bg-slate-800/75 hover:bg-rose-600 text-slate-100 hover:text-white rounded text-[11px] font-medium transition-colors"
             >
               Close
             </button>
@@ -2585,22 +2644,52 @@ export default function App() {
         {!isHudMinimized && (
           <>
             {/* Transparency, Text Size & Audio Quick Controls */}
-            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-slate-800/80 bg-slate-950/50 text-[11px]">
-              <div className="flex items-center gap-2">
-                <span className="text-slate-400">Glass:</span>
+            <div
+              style={{ backgroundColor: `rgba(2, 6, 23, ${barBgAlpha})` }}
+              className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-slate-800/50 text-[11px]"
+            >
+              <div className="flex items-center gap-1.5">
+                <span className="text-slate-200 font-medium">Transparency:</span>
                 <input
                   type="range"
-                  min="0.15"
-                  max="1.0"
-                  step="0.05"
-                  value={opacity}
-                  onChange={(e) => setOpacity(parseFloat(e.target.value))}
-                  className="w-20 accent-indigo-500"
-                  title="Adjust HUD transparency to see screens behind it"
+                  min="0.03"
+                  max="0.95"
+                  step="0.03"
+                  value={Number((1 - opacity).toFixed(2))}
+                  onChange={(e) => {
+                    const transVal = parseFloat(e.target.value);
+                    setOpacity(Math.max(0.03, Math.min(0.97, 1 - transVal)));
+                  }}
+                  className="w-20 accent-indigo-400 cursor-pointer"
+                  title="Slide right to make HUD more see-through so you can clearly see the screen below it"
                 />
-                <span className="font-mono text-indigo-300 w-8">
-                  {Math.round(opacity * 100)}%
+                <span className="font-mono text-indigo-300 w-8 font-bold">
+                  {transparencyPercent}%
                 </span>
+                <button
+                  type="button"
+                  onClick={() => setOpacity(0.08)}
+                  className={`px-1.5 py-0.5 rounded font-mono text-[9px] border ${
+                    opacity <= 0.12
+                      ? 'bg-cyan-600/80 text-white border-cyan-400'
+                      : 'bg-slate-900/50 text-slate-300 border-slate-700/70 hover:text-white'
+                  }`}
+                  title="Ultra See-Through Ghost Mode (92% transparent)"
+                >
+                  Ghost
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpacity(0.22)}
+                  className={`px-1.5 py-0.5 rounded font-mono text-[9px] border ${
+                    opacity > 0.12 && opacity <= 0.3
+                      ? 'bg-indigo-600/80 text-white border-indigo-400'
+                      : 'bg-slate-900/50 text-slate-300 border-slate-700/70 hover:text-white'
+                  }`}
+                  title="Clear Glass Mode (78% transparent)"
+                >
+                  Clear
+                </button>
               </div>
 
               <div className="flex items-center gap-1">
@@ -2612,7 +2701,7 @@ export default function App() {
                     className={`px-1.5 py-0.5 rounded font-mono text-[10px] ${
                       hudFontSize === sz
                         ? 'bg-indigo-600 text-white'
-                        : 'bg-slate-900 text-slate-400 hover:text-slate-200'
+                        : 'bg-slate-900/50 text-slate-300 hover:text-white'
                     }`}
                   >
                     {sz.toUpperCase()}
@@ -2626,8 +2715,8 @@ export default function App() {
                   onClick={toggleListening}
                   className={`px-2.5 py-1 rounded font-semibold text-[11px] ${
                     isListening
-                      ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                      : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                      ? 'bg-rose-600/90 hover:bg-rose-500 text-white'
+                      : 'bg-indigo-600/90 hover:bg-indigo-500 text-white'
                   }`}
                 >
                   {isListening ? 'Stop Audio' : 'Capture Audio'}
@@ -2636,7 +2725,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={flushCurrentUtteranceNow}
-                    className="px-2 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded font-semibold text-[11px]"
+                    className="px-2 py-1 bg-emerald-600/90 hover:bg-emerald-500 text-white rounded font-semibold text-[11px]"
                   >
                     Answer Now
                   </button>
@@ -2647,7 +2736,8 @@ export default function App() {
             {/* Quick Manual Question Input + Write Python Button */}
             <form
               onSubmit={handleManualSubmit}
-              className="flex flex-col gap-1.5 px-3.5 py-2 border-b border-slate-800/80"
+              style={{ backgroundColor: `rgba(2, 6, 23, ${barBgAlpha})` }}
+              className="flex flex-col gap-1.5 px-3.5 py-2 border-b border-slate-800/50"
             >
               <div className="flex items-center gap-1.5">
                 <input
@@ -2655,18 +2745,19 @@ export default function App() {
                   placeholder="Type question or Python task..."
                   value={manualInput}
                   onChange={(e) => setManualInput(e.target.value)}
-                  className="flex-1 bg-slate-900/80 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500"
+                  style={{ backgroundColor: `rgba(15, 23, 42, ${Math.max(0.15, opacity * 0.7)})` }}
+                  className="flex-1 border border-slate-700/70 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-slate-300 focus:outline-none focus:border-indigo-400"
                 />
                 <button
                   type="submit"
-                  className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold shrink-0"
+                  className="px-2.5 py-1.5 bg-indigo-600/90 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold shrink-0"
                 >
                   Ask
                 </button>
                 <button
                   type="button"
                   onClick={handleWritePythonSubmit}
-                  className="flex items-center gap-1 px-2.5 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-semibold shrink-0"
+                  className="flex items-center gap-1 px-2.5 py-1.5 bg-cyan-600/90 hover:bg-cyan-500 text-white rounded-lg text-xs font-semibold shrink-0"
                   title="Write a Python 3 program for this question"
                 >
                   <Code2 className="w-3.5 h-3.5" />
@@ -2675,7 +2766,7 @@ export default function App() {
               </div>
               {/* Response Type Bar in Floating HUD */}
               <div className="flex items-center justify-between gap-1 pt-1">
-                <span className="text-[10px] text-slate-400 font-medium">Mode:</span>
+                <span className="text-[10px] text-slate-200 font-medium">Mode:</span>
                 <div className="flex items-center gap-1">
                   {(['auto', 'direct', 'hint', 'star', 'code'] as const).map((mode) => (
                     <button
@@ -2688,7 +2779,7 @@ export default function App() {
                       className={`px-1.5 py-0.5 rounded text-[10px] font-mono uppercase transition-colors ${
                         answerStyle === mode
                           ? 'bg-indigo-600 text-white font-bold'
-                          : 'bg-slate-900 text-slate-400 hover:text-slate-200'
+                          : 'bg-slate-900/50 text-slate-300 hover:text-white'
                       }`}
                     >
                       {mode === 'auto' ? 'Auto' : mode}
@@ -2701,12 +2792,12 @@ export default function App() {
             {/* Live Streaming Glanceable Answer Teleprompter */}
             <div className="flex-1 overflow-y-auto p-3.5 flex flex-col gap-3 max-h-[390px]">
               {transcriptLog.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-300 flex flex-col items-center gap-2">
+                <div className="py-8 text-center text-xs text-slate-100 flex flex-col items-center gap-2">
                   <p className="font-semibold text-white">
-                    Glanceable Teleprompter Active (Auto: Direct · Hint · STAR · Code)
+                    See-Through Teleprompter Active (Auto: Direct · Hint · STAR · Code)
                   </p>
-                  <p className="text-[11px] text-slate-400 max-w-xs">
-                    Agent automatically identifies the answer type for each question (Direct, Hint, STAR, Code).
+                  <p className="text-[11px] text-slate-200 max-w-xs">
+                    Screen below is visible through the glass. Use the Transparency slider or click &ldquo;Ghost&rdquo; for 92% see-through visibility.
                   </p>
                 </div>
               ) : (
@@ -2716,10 +2807,10 @@ export default function App() {
                   return (
                     <div
                       key={item.id}
-                      className="rounded-xl p-3.5 border border-indigo-500/30 flex flex-col gap-2.5"
-                      style={{ backgroundColor: `rgba(15, 23, 42, ${Math.min(0.94, opacity + 0.12)})` }}
+                      className="rounded-xl p-3.5 border border-indigo-400/35 flex flex-col gap-2.5"
+                      style={{ backgroundColor: `rgba(15, 23, 42, ${cardBgAlpha})` }}
                     >
-                      <div className="flex flex-col gap-1.5 border-b border-slate-800/80 pb-2">
+                      <div className="flex flex-col gap-1.5 border-b border-slate-700/50 pb-2">
                         <div className="flex items-center justify-between gap-2">
                           <span
                             className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${meta.badgeClass}`}
@@ -2737,7 +2828,7 @@ export default function App() {
                                 className={`px-1.5 py-0.5 rounded text-[9px] font-mono uppercase border ${
                                   rType === t
                                     ? 'bg-indigo-600 text-white border-indigo-400'
-                                    : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
+                                    : 'bg-slate-900/60 text-slate-200 border-slate-700/70 hover:text-white'
                                 }`}
                                 title={`Switch response to ${t.toUpperCase()}`}
                               >
@@ -2747,20 +2838,20 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => copyToClipboard(item.spokenAnswer, item.id)}
-                              className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-[10px]"
+                              className="px-2 py-0.5 bg-slate-800/70 hover:bg-slate-700 text-slate-100 rounded text-[10px]"
                             >
                               {copiedId === item.id ? 'Copied' : 'Copy'}
                             </button>
                             <button
                               type="button"
                               onClick={() => removeQuestionCard(item.id)}
-                              className="p-1 text-slate-400 hover:text-rose-400"
+                              className="p-1 text-slate-300 hover:text-rose-400"
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>
                           </div>
                         </div>
-                        <span className="text-xs font-mono text-indigo-300 truncate">
+                        <span className="text-xs font-mono text-indigo-200 font-semibold truncate">
                           Q: &ldquo;{item.question}&rdquo;
                         </span>
                       </div>
@@ -2778,8 +2869,14 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
-      {/* Hidden active video sink required by Chromium so getDisplayMedia system/tab audio tracks are never suspended */}
-      <video ref={hiddenVideoSinkRef} className="hidden" muted playsInline autoPlay />
+      {/* Offscreen active video sink (must NOT be display:none so Chromium decodes live video frames for OS PiP backside transparency) */}
+      <video
+        ref={hiddenVideoSinkRef}
+        muted
+        playsInline
+        autoPlay
+        className="fixed -left-[9999px] -top-[9999px] w-4 h-4 pointer-events-none opacity-0"
+      />
 
       {/* Offscreen active canvas + video stream (must NOT be display:none so Chromium decodes frames for instant Always-On-Top PiP) */}
       <canvas
@@ -2975,7 +3072,7 @@ export default function App() {
               type="button"
               onClick={lockApplication}
               className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors"
-              title="Lock app (require access code 2507)"
+              title="Lock app (require access code 0507)"
             >
               <Lock className="w-3.5 h-3.5 text-amber-400" />
               <span className="hidden sm:inline">Lock</span>
@@ -3163,29 +3260,27 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 flex flex-col gap-6">
-        {/* Active Separate Always-On-Top HUD Window Remote Control Bar */}
+        {/* Active Separate Always-On-Top HUD Window Status Bar */}
         {isAuthenticated && (isVideoPipActive || pipContainer) && (
-          <div className="bg-indigo-950/60 border border-indigo-500/50 rounded-2xl p-3.5 px-4 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+          <div className="bg-indigo-950/50 border border-indigo-500/40 rounded-2xl p-3 px-4 flex flex-wrap items-center justify-between gap-3 shadow-lg">
             <div className="flex items-center gap-2.5">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-              <div className="text-xs">
-                <span className="font-bold text-white">
-                  Separate Always-On-Top HUD Window Active
-                </span>
-                <span className="text-indigo-200 ml-2 hidden sm:inline">
-                  Floats over Zoom, Teams, Meet &amp; coding screens while you interact with other windows.
-                </span>
-              </div>
+              <span className="text-xs font-bold text-white">
+                Separate Always-On-Top HUD Window Active
+              </span>
+              <span className="text-xs text-indigo-200 hidden sm:inline">
+                Floats above Zoom, Teams, browser tabs, and coding IDEs.
+              </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2">
               {isVideoPipActive && (
                 <div className="flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg p-1">
                   <button
                     type="button"
                     onClick={() => setHudScrollLine((prev) => Math.max(0, prev - 4))}
                     className="px-2 py-1 text-[11px] font-mono text-slate-200 hover:bg-slate-800 rounded"
-                    title="Scroll Up in Always-On-Top HUD (or press Up Arrow)"
+                    title="Scroll HUD up (or press ArrowUp)"
                   >
                     ↑ Scroll Up
                   </button>
@@ -3193,7 +3288,7 @@ export default function App() {
                     type="button"
                     onClick={() => setHudScrollLine(0)}
                     className="px-2 py-1 text-[11px] font-mono text-indigo-300 hover:bg-slate-800 rounded"
-                    title="Jump to Top of Python Program / Answer"
+                    title="Jump to top of answer"
                   >
                     Top
                   </button>
@@ -3201,7 +3296,7 @@ export default function App() {
                     type="button"
                     onClick={() => setHudScrollLine((prev) => prev + 4)}
                     className="px-2 py-1 text-[11px] font-mono text-slate-200 hover:bg-slate-800 rounded"
-                    title="Scroll Down in Always-On-Top HUD (or press Down Arrow)"
+                    title="Scroll HUD down (or press ArrowDown)"
                   >
                     ↓ Scroll Down
                   </button>
@@ -3212,9 +3307,9 @@ export default function App() {
                 type="button"
                 onClick={openTranslucentOverlayHud}
                 className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-medium border border-slate-700"
-                title="Switch to in-page draggable translucent glass overlay"
+                title="Switch to in-page translucent draggable glass HUD"
               >
-                Switch to Translucent Glass Overlay
+                Switch to In-Page Glass HUD
               </button>
 
               <button
@@ -3222,7 +3317,7 @@ export default function App() {
                 onClick={closeFloatingHud}
                 className="px-2.5 py-1.5 bg-rose-600/80 hover:bg-rose-600 text-white rounded-lg text-xs font-semibold"
               >
-                Close HUD Window
+                Close HUD
               </button>
             </div>
           </div>
@@ -3667,34 +3762,8 @@ export default function App() {
               </div>
             </div>
 
-            {/* Live Streaming Glanceable Answer Cards (hidden when Translucent Overlay HUD is active so 2 HUDs never appear on screen) */}
-            {isFloatingMode && !pipContainer && !isVideoPipActive ? (
-              <div className="bg-slate-900/40 border border-indigo-500/30 rounded-2xl p-8 text-center flex flex-col items-center justify-center gap-3">
-                <h3 className="text-sm font-bold text-white">
-                  Translucent Floating HUD Active on Screen
-                </h3>
-                <p className="text-xs text-slate-400 max-w-md">
-                  Only 1 HUD is shown so your screen stays uncluttered. Drag the translucent HUD anywhere, adjust its glass transparency slider, or pop it out into a separate Always-On-Top OS window.
-                </p>
-                <div className="flex items-center gap-2 mt-1">
-                  <button
-                    type="button"
-                    onClick={openSeparateAlwaysOnTopHud}
-                    className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Pop Out Separate Always-On-Top Window</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={closeFloatingHud}
-                    className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-medium"
-                  >
-                    Dock Back to Page
-                  </button>
-                </div>
-              </div>
-            ) : (
+            {/* Live Streaming Glanceable Answer Cards (stay visible beneath the see-through HUD so the screen below the HUD is never hidden) */}
+            {(
             <div className="flex flex-col gap-4">
               {transcriptLog.length === 0 ? (
                 <div className="bg-slate-900/40 border border-slate-800 rounded-2xl p-10 text-center flex flex-col items-center justify-center gap-3">
